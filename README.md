@@ -47,3 +47,20 @@ Konfigurasi `.env.example` menggunakan SQLite dan menetapkan nama aplikasi `Spor
 - `app/Services/` — orkestrasi domain dan integrasi Laravel.
 
 Namespace di atas dipetakan melalui konfigurasi PSR-4 Composer.
+
+## Aturan harga domain (default)
+
+Nilai berikut merupakan asumsi awal karena tarif khusus belum ditetapkan:
+
+- Futsal: multiplier lantai vinyl `1.15`, sintetis `1.10`, interlock `1.00`; biaya lampu malam Rp25.000 per jam; surcharge akhir pekan 15%.
+- Badminton: tarif malam mendapat pengurangan 10% dari tarif malam dasar; sesi minimal 3 jam mendapat diskon tambahan 10%.
+- Padel: prime time pukul 18:00–22:00 memakai multiplier `1.25`; lapangan indoor dikenai biaya AC Rp30.000 per jam.
+- Member rutin: Silver diskon 5%/kuota 8 jam, Gold 10%/16 jam, dan Platinum 15%/32 jam per bulan.
+
+Nilai tersebut terpusat di class domain atau dapat disesuaikan melalui constructor/setter terkait. `BookingBill` menghitung DP minimum berdasarkan jenis lapangan dan tidak otomatis menambah jam pemakaian kuota member; pencatatan kuota dilakukan terpisah setelah booking dikonfirmasi.
+
+## Pengujian domain
+
+```bash
+php artisan test --testsuite=Unit --filter=CourtDomainTest
+```
