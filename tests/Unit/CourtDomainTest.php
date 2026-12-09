@@ -12,6 +12,14 @@ use App\Domain\Courts\SportCourt;
 use App\Domain\Courts\SportCourtFactory;
 use App\Domain\Membership\RoutineMemberPlan;
 use App\Domain\Schedule\TimeSlotRange;
+use App\Domain\Support\VenuePricingRules;
+use App\Exceptions\Domain\CourtScheduleConflictException;
+use App\Exceptions\Domain\CourtUnavailableException;
+use App\Exceptions\Domain\InsufficientDownPaymentException;
+use App\Exceptions\Domain\InvalidOperatingHourException;
+use App\Exceptions\Domain\SportVenueException;
+use App\Interfaces\DownPaymentCalculableInterface;
+use App\Interfaces\DynamicPricingInterface;
 use DateTimeImmutable;
 use InvalidArgumentException;
 use PHPUnit\Framework\TestCase;
@@ -89,12 +97,31 @@ final class CourtDomainTest extends TestCase
         self::assertFalse($first->overlapsWith($adjacent));
         self::assertFalse($first->overlapsWith($otherDay));
         self::assertSame(2, $first->getDurationHours());
+        self::assertSame('10:00-12:00', $first->getFormattedTimeRange());
+
+        try {
+            $first->assertNoOverlapWith($overlapping);
+            self::fail('Expected the overlapping range to raise a domain exception.');
+        } catch (CourtScheduleConflictException $exception) {
+            self::assertSame('COURT_SCHEDULE_CONFLICT', $exception->getErrorCode());
+            self::assertSame([10, 12], $exception->getContext()['requestedRange']);
+        }
     }
 
     public function test_schedule_validation_and_factory_reject_invalid_values(): void
     {
-        $this->expectException(InvalidArgumentException::class);
-        new TimeSlotRange(5, 7, new DateTimeImmutable('2026-12-09'));
+        try {
+            new TimeSlotRange(5, 7, new DateTimeImmutable('2026-12-09'));
+            self::fail('Expected an invalid operating hour exception.');
+        } catch (InvalidOperatingHourException $exception) {
+            self::assertSame('INVALID_OPERATING_HOUR', $exception->getErrorCode());
+            self::assertSame(5, $exception->getContext()['startHour']);
+        }
+
+        self::assertFalse(VenuePricingRules::validateOperationalHours(6, 6));
+        self::assertTrue(VenuePricingRules::validateOperationalHours(6, 23));
+        self::assertFalse(VenuePricingRules::isWeekendDate('2026-12-09'));
+        self::assertTrue(VenuePricingRules::isWeekendDate('2026-12-12'));
     }
 
     public function test_factory_returns_the_requested_child_class(): void
@@ -147,7 +174,89 @@ final class CourtDomainTest extends TestCase
 
     public function test_court_constructor_rejects_negative_rates(): void
     {
-        $this->expectException(InvalidArgumentException::class);
-        new FutsalCourt('F-05', 'Invalid Rate', -1.0, 120000.0);
+        try {
+            new FutsalCourt('F-05', 'Invalid Rate', -1.0, 120000.0);
+            self::fail('Expected invalid court configuration to raise a domain exception.');
+        } catch (SportVenueException $exception) {
+            self::assertSame('INVALID_COURT_RATE', $exception->getErrorCode());
+            self::assertSame('Tarif siang', $exception->getContext()['label']);
+        }
+    }
+
+    public function test_unavailable_courts_and_insufficient_down_payments_are_domain_errors(): void
+    {
+        $inactiveCourt = new FutsalCourt(
+            'F-06',
+            'Futsal Maintenance',
+            100000.0,
+            120000.0,
+            isActive: false,
+        );
+        $slot = new TimeSlotRange(10, 11, new DateTimeImmutable('2026-12-09'));
+
+        try {
+            new BookingBill($inactiveCourt, $slot);
+            self::fail('Expected an unavailable court exception.');
+        } catch (CourtUnavailableException $exception) {
+            self::assertSame('COURT_UNAVAILABLE', $exception->getErrorCode());
+            self::assertSame('F-06', $exception->getContext()['courtIdentifier']);
+        }
+
+        $bill = new BookingBill(
+            new FutsalCourt('F-07', 'Futsal DP', 100000.0, 120000.0),
+            $slot,
+        );
+
+        try {
+            $bill->calculateRemainingBalance($bill->getGrandTotal(), 1.0);
+            self::fail('Expected an insufficient deposit exception.');
+        } catch (InsufficientDownPaymentException $exception) {
+            self::assertSame('INSUFFICIENT_DOWN_PAYMENT', $exception->getErrorCode());
+            self::assertSame(50000.0, $exception->getContext()['requiredAmount']);
+            self::assertSame(1.0, $exception->getContext()['paidAmount']);
+        }
+    }
+
+    public function test_interfaces_traits_static_rules_and_booking_code_are_integrated(): void
+    {
+        $court = new FutsalCourt('F-08', 'Futsal Format', 100000.0, 120000.0);
+        $slot = new TimeSlotRange(10, 12, new DateTimeImmutable('2026-12-09'));
+        $bill = new BookingBill($court, $slot);
+
+        self::assertInstanceOf(DynamicPricingInterface::class, $court);
+        self::assertInstanceOf(DownPaymentCalculableInterface::class, $bill);
+        self::assertSame('F-08', $court->getCourtIdentifier());
+        self::assertSame([
+            'dayHours' => 2,
+            'nightHours' => 0,
+            'dayCost' => 200000.0,
+            'nightCost' => 0.0,
+        ], $court->getDayNightBreakdown(10, 2));
+        self::assertTrue($court->isPeakHour(18));
+        self::assertFalse($court->isPeakHour(22));
+        self::assertSame('Rp 200.000', $bill->formatRupiah(200000.0));
+        self::assertSame('10:00-12:00', $bill->getFormattedInvoiceSummary()['timeRange']);
+        self::assertMatchesRegularExpression(
+            '/^SV-FUT-20261209-[A-F0-9]{4}$/',
+            $bill->getBookingCode(),
+        );
+        self::assertSame(
+            $bill->getRequiredDownPayment(),
+            $bill->calculateRequiredDownPayment($bill->getGrandTotal()),
+        );
+        self::assertSame(0.0, $bill->calculateRemainingBalance(
+            $bill->getGrandTotal(),
+            $bill->getGrandTotal(),
+        ));
+
+        $secondBill = new BookingBill($court, $slot);
+        self::assertNotSame($bill->getBookingCode(), $secondBill->getBookingCode());
+
+        try {
+            $court->calculateSessionPrice(10, 0);
+            self::fail('Expected invalid pricing hours to raise a domain exception.');
+        } catch (InvalidOperatingHourException $exception) {
+            self::assertSame('INVALID_OPERATING_HOUR', $exception->getErrorCode());
+        }
     }
 }

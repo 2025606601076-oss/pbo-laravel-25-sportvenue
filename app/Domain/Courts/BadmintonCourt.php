@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Courts;
 
+use App\Domain\Support\VenuePricingRules;
 use InvalidArgumentException;
 
 /**
@@ -29,7 +30,7 @@ final class BadmintonCourt extends SportCourt
         float $baseNightRate,
         string $carpetGrade = 'standard',
         bool $includesShuttlecockFee = true,
-        int $nightStartHour = 17,
+        int $nightStartHour = VenuePricingRules::NIGHT_START_HOUR,
         bool $isActive = true,
         array $facilities = [],
         float $nightRateDiscountRate = 0.10,
@@ -61,15 +62,32 @@ final class BadmintonCourt extends SportCourt
         int $durationHours,
         bool $isWeekend = false,
     ): float {
-        $hours = $this->getSessionHourBreakdown($startHour, $durationHours);
-        $price = ($hours['day'] * $this->getBaseDayRate())
-            + ($hours['night'] * $this->getBaseNightRate() * (1 - $this->nightRateDiscountRate));
+        $breakdown = $this->getDayNightBreakdown($startHour, $durationHours);
+        $price = $breakdown['dayCost'] + $breakdown['nightCost'];
 
         if ($durationHours >= 3) {
             $price *= 1 - self::LONG_SESSION_DISCOUNT_RATE;
         }
 
         return round($price, 2);
+    }
+
+    /**
+     * @return array{dayHours: int, nightHours: int, dayCost: float, nightCost: float}
+     */
+    public function getDayNightBreakdown(int $startHour, int $durationHours): array
+    {
+        $breakdown = parent::getDayNightBreakdown($startHour, $durationHours);
+
+        return [
+            'dayHours' => $breakdown['dayHours'],
+            'nightHours' => $breakdown['nightHours'],
+            'dayCost' => $breakdown['dayCost'],
+            'nightCost' => round(
+                $breakdown['nightCost'] * (1 - $this->nightRateDiscountRate),
+                2,
+            ),
+        ];
     }
 
     public function getMinimumDownPaymentRate(): float

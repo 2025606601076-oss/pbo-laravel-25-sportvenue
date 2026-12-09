@@ -59,6 +59,14 @@ Nilai berikut merupakan asumsi awal karena tarif khusus belum ditetapkan:
 
 Nilai tersebut terpusat di class domain atau dapat disesuaikan melalui constructor/setter terkait. `BookingBill` menghitung DP minimum berdasarkan jenis lapangan dan tidak otomatis menambah jam pemakaian kuota member; pencatatan kuota dilakukan terpisah setelah booking dikonfirmasi.
 
+## Kontrak dan exception domain
+
+- `DynamicPricingInterface` digunakan oleh `SportCourt`; rincian harga memisahkan jam/biaya siang dan malam.
+- `DownPaymentCalculableInterface` digunakan oleh `BookingBill`; pembayaran di bawah DP minimum menghasilkan domain exception.
+- `VenuePricingRules` memusatkan jam operasional, awal tarif malam, jam prime time, dan klasifikasi weekend.
+- Exception bisnis menggunakan `SportVenueException` beserta error code dan context terstruktur.
+- Trait format rupiah/jam digunakan di ringkasan invoice dan jadwal; trait kode booking menghasilkan referensi `SV-{jenis}-{tanggal}-{suffix}`.
+
 ## Pengujian domain
 
 ```bash

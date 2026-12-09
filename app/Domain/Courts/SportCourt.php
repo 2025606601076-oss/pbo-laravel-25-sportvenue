@@ -4,12 +4,16 @@ declare(strict_types=1);
 
 namespace App\Domain\Courts;
 
-use InvalidArgumentException;
+use App\Domain\Support\VenuePricingRules;
+use App\Exceptions\Domain\CourtUnavailableException;
+use App\Exceptions\Domain\InvalidOperatingHourException;
+use App\Exceptions\Domain\SportVenueException;
+use App\Interfaces\DynamicPricingInterface;
 
 /**
  * Base domain model for an active or inactive sports venue court.
  */
-abstract class SportCourt
+abstract class SportCourt implements DynamicPricingInterface
 {
     /**
      * @var list<array{courtCode: string, type: string, durationSeconds: float}>
@@ -45,7 +49,7 @@ abstract class SportCourt
         string $name,
         float $baseDayRate,
         float $baseNightRate,
-        int $nightStartHour = 17,
+        int $nightStartHour = VenuePricingRules::NIGHT_START_HOUR,
         bool $isActive = true,
         array $facilities = [],
         bool $debugLifecycle = false,
@@ -87,6 +91,11 @@ abstract class SportCourt
 
     abstract public function getRecommendedCapacity(): int;
 
+    final public function getCourtIdentifier(): string
+    {
+        return strtoupper($this->courtCode);
+    }
+
     public function getCourtCode(): string
     {
         return $this->courtCode;
@@ -97,7 +106,11 @@ abstract class SportCourt
         $courtCode = trim($courtCode);
 
         if ($courtCode === '') {
-            throw new InvalidArgumentException('Kode lapangan tidak boleh kosong.');
+            throw new SportVenueException(
+                'Kode lapangan tidak boleh kosong.',
+                'INVALID_COURT_CODE',
+                ['courtCode' => $courtCode],
+            );
         }
 
         $this->courtCode = $courtCode;
@@ -113,7 +126,11 @@ abstract class SportCourt
         $name = trim($name);
 
         if ($name === '') {
-            throw new InvalidArgumentException('Nama lapangan tidak boleh kosong.');
+            throw new SportVenueException(
+                'Nama lapangan tidak boleh kosong.',
+                'INVALID_COURT_NAME',
+                ['name' => $name],
+            );
         }
 
         $this->name = $name;
@@ -147,7 +164,10 @@ abstract class SportCourt
     public function setNightStartHour(int $nightStartHour): void
     {
         if ($nightStartHour < 0 || $nightStartHour > 23) {
-            throw new InvalidArgumentException('Jam mulai malam harus berada di antara 0 dan 23.');
+            throw new InvalidOperatingHourException(
+                'Jam mulai malam harus berada di antara 0 dan 23.',
+                ['nightStartHour' => $nightStartHour],
+            );
         }
 
         $this->nightStartHour = $nightStartHour;
@@ -177,14 +197,21 @@ abstract class SportCourt
     public function setFacilities(array $facilities): void
     {
         if (! array_is_list($facilities)) {
-            throw new InvalidArgumentException('Fasilitas harus berupa daftar teks.');
+            throw new SportVenueException(
+                'Fasilitas harus berupa daftar teks.',
+                'INVALID_COURT_FACILITIES',
+            );
         }
 
         $normalizedFacilities = [];
 
         foreach ($facilities as $facility) {
             if (! is_string($facility) || trim($facility) === '') {
-                throw new InvalidArgumentException('Setiap fasilitas harus berupa teks yang tidak kosong.');
+                throw new SportVenueException(
+                    'Setiap fasilitas harus berupa teks yang tidak kosong.',
+                    'INVALID_COURT_FACILITIES',
+                    ['facility' => $facility],
+                );
             }
 
             $normalizedFacilities[] = trim($facility);
@@ -221,6 +248,34 @@ abstract class SportCourt
     }
 
     /**
+     * @return array{dayHours: int, nightHours: int, dayCost: float, nightCost: float}
+     */
+    public function getDayNightBreakdown(int $startHour, int $durationHours): array
+    {
+        $this->assertAvailable();
+        $hours = $this->getSessionHourBreakdown($startHour, $durationHours);
+
+        return [
+            'dayHours' => $hours['day'],
+            'nightHours' => $hours['night'],
+            'dayCost' => round($hours['day'] * $this->baseDayRate, 2),
+            'nightCost' => round($hours['night'] * $this->baseNightRate, 2),
+        ];
+    }
+
+    public function isPeakHour(int $hour): bool
+    {
+        return VenuePricingRules::isPeakHour($hour);
+    }
+
+    public function assertAvailable(): void
+    {
+        if (! $this->isActive) {
+            throw new CourtUnavailableException($this->getCourtIdentifier(), $this->name);
+        }
+    }
+
+    /**
      * @return list<array{courtCode: string, type: string, durationSeconds: float}>
      */
     public static function getLifecycleLog(): array
@@ -233,31 +288,33 @@ abstract class SportCourt
         self::$lifecycleLog = [];
     }
 
-    protected function calculateBasePrice(int $startHour, int $durationHours): float
-    {
-        $hours = $this->getSessionHourBreakdown($startHour, $durationHours);
-
-        return round(
-            ($hours['day'] * $this->baseDayRate) + ($hours['night'] * $this->baseNightRate),
-            2,
-        );
-    }
-
     protected function validateSession(int $startHour, int $durationHours): void
     {
-        if ($startHour < 0 || $startHour > 23) {
-            throw new InvalidArgumentException('Jam mulai sesi harus berada di antara 0 dan 23.');
-        }
-
-        if ($durationHours < 1 || $startHour + $durationHours > 24) {
-            throw new InvalidArgumentException('Durasi sesi harus positif dan tidak boleh melewati tengah malam.');
+        if (
+            $durationHours < 1
+            || $startHour < VenuePricingRules::OPENING_HOUR
+            || $startHour >= VenuePricingRules::CLOSING_HOUR
+            || $durationHours > VenuePricingRules::CLOSING_HOUR - $startHour
+        ) {
+            throw new InvalidOperatingHourException(
+                'Sesi harus berdurasi positif dan berada pada jam operasional 06:00–23:00.',
+                [
+                    'startHour' => $startHour,
+                    'durationHours' => $durationHours,
+                    'closingHour' => VenuePricingRules::CLOSING_HOUR,
+                ],
+            );
         }
     }
 
     private function validateNonNegativeRate(float $rate, string $label): float
     {
         if (! is_finite($rate) || $rate < 0) {
-            throw new InvalidArgumentException($label.' tidak boleh negatif atau tidak terhingga.');
+            throw new SportVenueException(
+                $label.' tidak boleh negatif atau tidak terhingga.',
+                'INVALID_COURT_RATE',
+                ['rate' => $rate, 'label' => $label],
+            );
         }
 
         return $rate;

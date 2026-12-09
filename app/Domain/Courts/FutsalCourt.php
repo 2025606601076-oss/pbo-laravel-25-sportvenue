@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Courts;
 
+use App\Domain\Support\VenuePricingRules;
 use InvalidArgumentException;
 
 /**
@@ -30,7 +31,7 @@ final class FutsalCourt extends SportCourt
         float $baseDayRate,
         float $baseNightRate,
         string $floorType = 'interlock',
-        int $nightStartHour = 17,
+        int $nightStartHour = VenuePricingRules::NIGHT_START_HOUR,
         bool $isActive = true,
         array $facilities = [],
         float $lampSurchargePerNightHour = 25000.0,
@@ -61,16 +62,34 @@ final class FutsalCourt extends SportCourt
         int $durationHours,
         bool $isWeekend = false,
     ): float {
-        $hours = $this->getSessionHourBreakdown($startHour, $durationHours);
-        $basePrice = $this->calculateBasePrice($startHour, $durationHours);
-        $price = ($basePrice * self::FLOOR_PRICE_MULTIPLIERS[$this->floorType])
-            + ($hours['night'] * $this->lampSurchargePerNightHour);
+        $breakdown = $this->getDayNightBreakdown($startHour, $durationHours);
+        $price = $breakdown['dayCost'] + $breakdown['nightCost'];
 
         if ($isWeekend) {
             $price *= 1.15;
         }
 
         return round($price, 2);
+    }
+
+    /**
+     * @return array{dayHours: int, nightHours: int, dayCost: float, nightCost: float}
+     */
+    public function getDayNightBreakdown(int $startHour, int $durationHours): array
+    {
+        $breakdown = parent::getDayNightBreakdown($startHour, $durationHours);
+        $floorMultiplier = self::FLOOR_PRICE_MULTIPLIERS[$this->floorType];
+
+        return [
+            'dayHours' => $breakdown['dayHours'],
+            'nightHours' => $breakdown['nightHours'],
+            'dayCost' => round($breakdown['dayCost'] * $floorMultiplier, 2),
+            'nightCost' => round(
+                ($breakdown['nightCost'] * $floorMultiplier)
+                    + ($breakdown['nightHours'] * $this->lampSurchargePerNightHour),
+                2,
+            ),
+        ];
     }
 
     public function getMinimumDownPaymentRate(): float

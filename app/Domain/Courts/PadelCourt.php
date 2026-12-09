@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Courts;
 
+use App\Domain\Support\VenuePricingRules;
 use InvalidArgumentException;
 
 /**
@@ -33,7 +34,7 @@ final class PadelCourt extends SportCourt
         float $baseNightRate,
         bool $isIndoor = false,
         bool $racketRentalIncluded = false,
-        int $nightStartHour = 17,
+        int $nightStartHour = VenuePricingRules::NIGHT_START_HOUR,
         bool $isActive = true,
         array $facilities = [],
         float $primeTimeNightMultiplier = 1.25,
@@ -67,27 +68,56 @@ final class PadelCourt extends SportCourt
         int $durationHours,
         bool $isWeekend = false,
     ): float {
+        $breakdown = $this->getDayNightBreakdown($startHour, $durationHours);
+
+        return round($breakdown['dayCost'] + $breakdown['nightCost'], 2);
+    }
+
+    /**
+     * @return array{dayHours: int, nightHours: int, dayCost: float, nightCost: float}
+     */
+    public function getDayNightBreakdown(int $startHour, int $durationHours): array
+    {
+        $this->assertAvailable();
         $this->validateSession($startHour, $durationHours);
 
-        $price = 0.0;
+        $dayHours = 0;
+        $nightHours = 0;
+        $dayCost = 0.0;
+        $nightCost = 0.0;
 
         for ($offset = 0; $offset < $durationHours; $offset++) {
             $hour = $startHour + $offset;
             $isNightHour = $hour >= $this->getNightStartHour();
             $rate = $isNightHour ? $this->getBaseNightRate() : $this->getBaseDayRate();
 
+            if ($isNightHour) {
+                $nightHours++;
+            } else {
+                $dayHours++;
+            }
+
             if ($hour >= self::PRIME_TIME_START_HOUR && $hour < self::PRIME_TIME_END_HOUR) {
                 $rate *= $this->primeTimeNightMultiplier;
             }
 
-            $price += $rate;
+            if ($this->isIndoor) {
+                $rate += $this->indoorAcSurchargePerHour;
+            }
+
+            if ($isNightHour) {
+                $nightCost += $rate;
+            } else {
+                $dayCost += $rate;
+            }
         }
 
-        if ($this->isIndoor) {
-            $price += $durationHours * $this->indoorAcSurchargePerHour;
-        }
-
-        return round($price, 2);
+        return [
+            'dayHours' => $dayHours,
+            'nightHours' => $nightHours,
+            'dayCost' => round($dayCost, 2),
+            'nightCost' => round($nightCost, 2),
+        ];
     }
 
     public function getMinimumDownPaymentRate(): float

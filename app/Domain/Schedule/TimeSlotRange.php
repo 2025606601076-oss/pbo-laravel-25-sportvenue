@@ -4,14 +4,19 @@ declare(strict_types=1);
 
 namespace App\Domain\Schedule;
 
+use App\Domain\Support\VenuePricingRules;
+use App\Exceptions\Domain\CourtScheduleConflictException;
+use App\Exceptions\Domain\InvalidOperatingHourException;
+use App\Traits\FormatsCurrencyAndTimeTrait;
 use DateTimeImmutable;
-use InvalidArgumentException;
 
 /**
  * A same-day booking range in whole-hour increments.
  */
 final class TimeSlotRange
 {
+    use FormatsCurrencyAndTimeTrait;
+
     private DateTimeImmutable $bookingDate;
 
     public function __construct(
@@ -21,7 +26,7 @@ final class TimeSlotRange
     ) {
         $this->bookingDate = $bookingDate instanceof DateTimeImmutable
             ? $bookingDate
-            : new DateTimeImmutable($bookingDate);
+            : VenuePricingRules::validateDate($bookingDate);
 
         $this->validateOperatingHours();
     }
@@ -46,13 +51,24 @@ final class TimeSlotRange
         return $this->endHour - $this->startHour;
     }
 
+    public function getFormattedTimeRange(): string
+    {
+        return $this->formatTimeRange($this->startHour, $this->endHour);
+    }
+
     /**
      * Ensures the range is inside the venue's 06:00–23:00 operating hours.
      */
     public function validateOperatingHours(): void
     {
-        if ($this->startHour < 6 || $this->endHour > 23 || $this->endHour <= $this->startHour) {
-            throw new InvalidArgumentException('Jadwal harus berada pada rentang operasional 06:00–23:00.');
+        if (! VenuePricingRules::validateOperationalHours($this->startHour, $this->endHour)) {
+            throw new InvalidOperatingHourException(
+                'Jadwal harus berada pada rentang operasional 06:00–23:00 dengan durasi positif.',
+                [
+                    'startHour' => $this->startHour,
+                    'endHour' => $this->endHour,
+                ],
+            );
         }
     }
 
@@ -64,5 +80,18 @@ final class TimeSlotRange
 
         return $this->startHour < $other->endHour
             && $other->startHour < $this->endHour;
+    }
+
+    public function assertNoOverlapWith(TimeSlotRange $other): void
+    {
+        if (! $this->overlapsWith($other)) {
+            return;
+        }
+
+        throw new CourtScheduleConflictException([
+            'bookingDate' => $this->bookingDate->format('Y-m-d'),
+            'requestedRange' => [$this->startHour, $this->endHour],
+            'existingRange' => [$other->startHour, $other->endHour],
+        ]);
     }
 }
