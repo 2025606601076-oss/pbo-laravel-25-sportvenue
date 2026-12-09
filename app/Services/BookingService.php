@@ -235,6 +235,73 @@ final class BookingService
     }
 
     /**
+     * Applies allowed booking state transitions and restores member quota on cancellation.
+     *
+     * @throws SportVenueException
+     */
+    public function changeStatus(Booking $booking, string $status): Booking
+    {
+        if (! in_array($status, ['confirmed', 'completed', 'cancelled'], true)) {
+            throw new SportVenueException(
+                'Status reservasi yang diminta tidak valid.',
+                'INVALID_BOOKING_STATUS',
+                ['status' => $status],
+            );
+        }
+
+        return $this->database->connection()->transaction(function () use ($booking, $status): Booking {
+            $lockedBooking = Booking::query()
+                ->lockForUpdate()
+                ->findOrFail($booking->getKey());
+            $allowedTransitions = [
+                'pending' => ['confirmed', 'cancelled'],
+                'confirmed' => ['completed', 'cancelled'],
+                'completed' => [],
+                'cancelled' => [],
+            ];
+
+            if (! in_array($status, $allowedTransitions[$lockedBooking->booking_status] ?? [], true)) {
+                throw new SportVenueException(
+                    'Perubahan status reservasi tidak diizinkan dari status saat ini.',
+                    'INVALID_BOOKING_STATUS_TRANSITION',
+                    [
+                        'bookingId' => $lockedBooking->getKey(),
+                        'from' => $lockedBooking->booking_status,
+                        'to' => $status,
+                    ],
+                );
+            }
+
+            if ($status === 'completed' && $lockedBooking->payment_status !== 'paid_full') {
+                throw new SportVenueException(
+                    'Reservasi hanya dapat diselesaikan setelah tagihan lunas.',
+                    'BOOKING_NOT_FULLY_PAID',
+                    ['bookingId' => $lockedBooking->getKey()],
+                );
+            }
+
+            if ($status === 'cancelled' && $lockedBooking->membership_id !== null) {
+                $membership = Membership::query()
+                    ->lockForUpdate()
+                    ->find($lockedBooking->membership_id);
+
+                if ($membership !== null) {
+                    $membership->used_hours = max(
+                        0,
+                        (int) $membership->used_hours - (int) $lockedBooking->duration_hours,
+                    );
+                    $membership->save();
+                }
+            }
+
+            $lockedBooking->booking_status = $status;
+            $lockedBooking->save();
+
+            return $lockedBooking->load(['court', 'membership']);
+        });
+    }
+
+    /**
      * Builds hourly availability for every court, including maintenance status.
      *
      * @return array{

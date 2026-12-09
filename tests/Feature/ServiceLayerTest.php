@@ -63,6 +63,10 @@ final class ServiceLayerTest extends TestCase
         self::assertSame('pending', $booking->booking_status);
         self::assertSame($initialUsedHours + 2, (int) $membership->fresh()->used_hours);
         self::assertSame($membership->id, $booking->membership_id);
+
+        $cancelled = $service->changeStatus($booking, 'cancelled');
+        self::assertSame('cancelled', $cancelled->booking_status);
+        self::assertSame($initialUsedHours, (int) $membership->fresh()->used_hours);
     }
 
     public function test_payment_service_validates_dp_and_verifies_dp_then_settlement(): void
@@ -131,5 +135,11 @@ final class ServiceLayerTest extends TestCase
         self::assertGreaterThan(0, $metrics['occupancy']['day']['booked_hours']);
         self::assertGreaterThan(0, $metrics['occupancy']['night']['booked_hours']);
         self::assertSame(3, $metrics['active_memberships']);
+
+        $singleDayMetrics = $this->app->make(ReportService::class)->getDashboardMetrics(
+            '2026-12-12',
+            '2026-12-12',
+        );
+        self::assertGreaterThan(0, $singleDayMetrics['occupancy']['day']['booked_hours']);
     }
 }

@@ -44,9 +44,14 @@
                 <a class="transition hover:text-pitch-400" href="#keunggulan">Keunggulan</a>
                 <a class="transition hover:text-pitch-400" href="#cara-pesan">Cara pesan</a>
             </div>
-            <a href="#lapangan" class="rounded-full bg-pitch-500 px-5 py-2.5 text-sm font-bold text-pitch-950 transition hover:bg-pitch-400">
-                Pesan lapangan
-            </a>
+            @auth
+                <a href="{{ route('dashboard') }}" class="rounded-full bg-pitch-500 px-5 py-2.5 text-sm font-bold text-pitch-950 transition hover:bg-pitch-400">Buka dashboard</a>
+            @else
+                <div class="flex items-center gap-2">
+                    <a href="{{ route('login') }}" class="rounded-full border border-white/20 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-white/10">Masuk</a>
+                    <a href="{{ route('register') }}" class="rounded-full bg-pitch-500 px-5 py-2.5 text-sm font-bold text-pitch-950 transition hover:bg-pitch-400">Daftar member</a>
+                </div>
+            @endauth
         </nav>
     </header>
 
@@ -68,7 +73,7 @@
                         Temukan jadwal olahraga favorit, lihat pilihan lapangan, dan rencanakan permainanmu dengan lebih mudah.
                     </p>
                     <div class="mt-9 flex flex-wrap gap-4">
-                        <a href="#lapangan" class="rounded-full bg-pitch-500 px-6 py-3.5 font-bold text-pitch-950 transition hover:bg-pitch-400">
+                        <a href="{{ auth()->check() ? route('schedule') : route('register') }}" class="rounded-full bg-pitch-500 px-6 py-3.5 font-bold text-pitch-950 transition hover:bg-pitch-400">
                             Temukan lapangan
                         </a>
                         <a href="#cara-pesan" class="rounded-full border border-white/15 px-6 py-3.5 font-semibold text-white transition hover:border-white/40">

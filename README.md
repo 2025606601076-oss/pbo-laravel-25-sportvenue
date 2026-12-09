@@ -24,6 +24,7 @@ Tailwind CSS untuk halaman awal dimuat melalui CDN sehingga Node.js tidak diperl
    ```bash
    php artisan key:generate
    php artisan migrate
+   php artisan storage:link
    ```
 
 4. Jalankan server lokal:
@@ -59,7 +60,7 @@ Nilai berikut merupakan asumsi awal karena tarif khusus belum ditetapkan:
 - Padel: prime time pukul 18:00–22:00 memakai multiplier `1.25`; lapangan indoor dikenai biaya AC Rp30.000 per jam.
 - Member rutin: Silver diskon 5%/kuota 8 jam, Gold 10%/16 jam, dan Platinum 15%/32 jam per bulan.
 
-Nilai tersebut terpusat di class domain atau dapat disesuaikan melalui constructor/setter terkait. `BookingBill` menghitung DP minimum berdasarkan jenis lapangan dan tidak otomatis menambah jam pemakaian kuota member; pencatatan kuota dilakukan terpisah setelah booking dikonfirmasi.
+Nilai tersebut terpusat di class domain atau dapat disesuaikan melalui constructor/setter terkait. `BookingBill` menghitung DP minimum berdasarkan jenis lapangan dan tidak mengubah kuota; `BookingService` mengonsumsi kuota saat booking dibuat dan mengembalikannya ketika booking dibatalkan.
 
 ## Kontrak dan exception domain
 
@@ -81,3 +82,11 @@ Nilai tersebut terpusat di class domain atau dapat disesuaikan melalui construct
 ```bash
 php artisan test
 ```
+
+## Antarmuka dan akun demo
+
+- Admin/staff dapat mengelola lapangan, status reservasi, paket member, pembayaran, dan laporan; member hanya dapat mengakses reservasi, paket, pembayaran, serta invoice miliknya.
+- Akun demo dari `php artisan db:seed --class=SportVenueDemoSeeder`: `admin@sportvenue.test`, `staff@sportvenue.test`, dan `member1@sportvenue.test` hingga `member3@sportvenue.test`; kata sandi awal `password123`.
+- Unggahan bukti pembayaran dan foto lapangan memakai disk `public`; jalankan `php artisan storage:link` agar berkas dapat dilihat dari browser.
+- Login/register, halaman CRUD, simulasi tarif JSON, verifikasi DP/pelunasan, invoice cetak, dan ekspor laporan CSV dilindungi autentikasi serta role sesuai kebutuhannya.
+- Gunakan `php artisan route:list -v` untuk meninjau middleware tiap route. Verifikasi lintas role dan alur booking hingga invoice dijalankan oleh `php artisan test`.

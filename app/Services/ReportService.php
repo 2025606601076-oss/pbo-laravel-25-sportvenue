@@ -51,7 +51,7 @@ final class ReportService
         }
 
         $courtType = $this->validateCourtType($courtType);
-        $payments = $this->verifiedPayments($startDate, $endDate, $courtType)->get();
+        $payments = $this->verifiedTransactions($startDate, $endDate, $courtType)->get();
         $revenueByPaymentType = ['dp' => 0.0, 'settlement' => 0.0, 'full' => 0.0];
         $revenueByCourtType = ['futsal' => 0.0, 'badminton' => 0.0, 'padel' => 0.0];
 
@@ -114,10 +114,26 @@ final class ReportService
     /**
      * @return Builder<Payment>
      */
-    private function verifiedPayments(string $startDate, string $endDate, ?string $courtType): Builder
-    {
+    public function verifiedTransactions(
+        string $startDate,
+        string $endDate,
+        ?string $courtType = null,
+    ): Builder {
+        $start = VenuePricingRules::validateDate($startDate);
+        $end = VenuePricingRules::validateDate($endDate);
+
+        if ($end < $start) {
+            throw new SportVenueException(
+                'Tanggal akhir laporan tidak boleh sebelum tanggal awal.',
+                'INVALID_REPORT_DATE_RANGE',
+                ['startDate' => $startDate, 'endDate' => $endDate],
+            );
+        }
+
+        $courtType = $this->validateCourtType($courtType);
+
         return Payment::query()
-            ->with(['booking.court'])
+            ->with(['booking.user', 'booking.court'])
             ->where('status', 'verified')
             ->whereNotNull('paid_at')
             ->whereBetween('paid_at', [$startDate.' 00:00:00', $endDate.' 23:59:59'])
@@ -155,10 +171,8 @@ final class ReportService
 
         $bookings = Booking::query()
             ->with('court:id,type')
-            ->whereBetween('booking_date', [
-                $startDate->format('Y-m-d'),
-                $endDate->format('Y-m-d'),
-            ])
+            ->whereDate('booking_date', '>=', $startDate->format('Y-m-d'))
+            ->whereDate('booking_date', '<=', $endDate->format('Y-m-d'))
             ->whereIn('booking_status', ['pending', 'confirmed', 'completed'])
             ->whereHas('court', static function (Builder $query) use ($courtType): void {
                 $query->where('status', 'active');
