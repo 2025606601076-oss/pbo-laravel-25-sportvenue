@@ -38,6 +38,8 @@ Tailwind CSS untuk halaman awal dimuat melalui CDN sehingga Node.js tidak diperl
 
 Konfigurasi `.env.example` menggunakan SQLite dan menetapkan nama aplikasi `SportVenue Booking`, timezone `Asia/Jakarta`, serta locale `id`. File `.env` bersifat lokal dan tidak boleh dimasukkan ke Git.
 
+Seeder demo membuat akun `admin@sportvenue.test`, `staff@sportvenue.test`, dan `member1@sportvenue.test` hingga `member3@sportvenue.test`. Password awal seluruh akun demo adalah `password123`; ganti password tersebut sebelum aplikasi digunakan di lingkungan bersama atau produksi.
+
 ## Struktur domain PBO
 
 - `app/Domain/` — class domain murni.
