@@ -27,8 +27,17 @@ use PHPUnit\Framework\TestCase;
 /**
  * Verifies pure domain pricing, schedule, membership, and billing behavior.
  */
-final class CourtDomainTest extends TestCase
+final class PboDomainTest extends TestCase
 {
+    public function test_sport_court_is_an_abstract_class_and_pricing_rules_are_final(): void
+    {
+        self::assertTrue((new \ReflectionClass(SportCourt::class))->isAbstract());
+        self::assertTrue((new \ReflectionClass(VenuePricingRules::class))->isFinal());
+        self::assertTrue(
+            (new \ReflectionMethod(SportCourt::class, 'getCourtIdentifier'))->isFinal(),
+        );
+    }
+
     public function test_court_types_apply_polymorphic_prices_and_deposit_rates(): void
     {
         $courts = [
@@ -258,5 +267,17 @@ final class CourtDomainTest extends TestCase
         } catch (InvalidOperatingHourException $exception) {
             self::assertSame('INVALID_OPERATING_HOUR', $exception->getErrorCode());
         }
+    }
+
+    public function test_dynamic_pricing_breakdown_splits_a_session_at_night_start(): void
+    {
+        $court = new FutsalCourt('F-09', 'Futsal Breakdown', 100000.0, 150000.0);
+
+        self::assertSame([
+            'dayHours' => 1,
+            'nightHours' => 2,
+            'dayCost' => 100000.0,
+            'nightCost' => 350000.0,
+        ], $court->getDayNightBreakdown(16, 3));
     }
 }

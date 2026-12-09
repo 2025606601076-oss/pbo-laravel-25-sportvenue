@@ -1,92 +1,173 @@
 # SportVenue Booking
 
-Sistem reservasi lapangan olahraga untuk futsal, badminton, dan padel. Proyek ini menggunakan Laravel 12, PHP 8.2+, Blade, dan SQLite untuk pengembangan lokal.
+## Identitas Proyek
 
-## Persyaratan
+- **Nama:** Muhammad Sihabudin
+- **No. Urut:** 25
+- **Repo:** `pbo-laravel-25-sportvenue`
+- **Judul aplikasi:** Sistem Reservasi Lapangan Olahraga (Futsal / Badminton / Padel)
+- **Stack:** Laravel 12, PHP 8.2+, SQLite, Blade, Tailwind CSS CDN
 
-- PHP 8.2 atau lebih baru
-- Composer
-- SQLite dengan ekstensi `pdo_sqlite` aktif
+SportVenue Booking adalah aplikasi reservasi lapangan olahraga dengan domain bisnis PHP OOP yang dipisahkan dari Eloquent. Service layer menghubungkan objek domain dengan database, sedangkan controller bertanggung jawab pada alur HTTP dan tampilan.
 
-Tailwind CSS untuk halaman awal dimuat melalui CDN sehingga Node.js tidak diperlukan untuk menjalankan aplikasi pada tahap inisialisasi.
+## Fitur
 
-## Menjalankan aplikasi
+### Fitur utama
 
-1. Salin `.env.example` menjadi `.env` bila file `.env` belum tersedia.
-2. Pasang dependency PHP:
+- Manajemen lapangan futsal, badminton, dan padel.
+- Pengecekan jadwal operasional 06:00–23:00 dan pencegahan double booking.
+- Tarif siang/malam, aturan akhir pekan, serta kalkulasi harga sesuai tipe lapangan.
+- Paket member rutin dengan diskon dan kuota pemakaian.
+- Pembayaran DP/pelunasan dengan status verifikasi, invoice, dan sisa tagihan.
+- Hak akses admin, staff, dan member.
+- Dashboard, laporan rentang tanggal/jenis lapangan, serta ekspor CSV.
 
-   ```bash
-   composer install
-   ```
+### Fitur pembeda
 
-3. Siapkan application key dan database:
+- Matriks jadwal harian per lapangan dengan ketersediaan per jam.
+- Kalkulator tarif dinamis yang menampilkan breakdown siang/malam, diskon, total, dan minimum DP.
+- Invoice digital yang dapat dicetak.
+- Pemodelan aturan harga sebagai objek domain murni, termasuk perilaku khusus tiap jenis lapangan.
 
-   ```bash
-   php artisan key:generate
-   php artisan migrate
-   php artisan storage:link
-   ```
+## Pemetaan 14 Materi PBO
 
-4. Jalankan server lokal:
+| Pertemuan | Materi PBO | Implementasi di Proyek | Lokasi File & Class/Method |
+|---|---|---|---|
+| 1 | Inisialisasi struktur dan integrasi project | Struktur Laravel, konfigurasi Composer/PSR-4, dan pemisahan folder Domain, Interfaces, Traits, Exceptions, Services | `composer.json`, `PROJECT_RULES.md`, `app/Domain/`, `app/Interfaces/`, `app/Traits/`, `app/Services/` |
+| 2 | Class & Object | Objek lapangan, slot waktu, paket member, dan tagihan dibuat serta dipakai dalam alur booking | `app/Domain/Courts/SportCourt.php`, `app/Domain/Schedule/TimeSlotRange.php`, `app/Domain/Membership/RoutineMemberPlan.php`, `app/Domain/Billing/BookingBill.php` |
+| 3 | Property & Method | Properti domain menyimpan data lapangan/biaya; getter, setter, dan method menghitung harga atau kuota | `SportCourt::__construct()`, `SportCourt::getName()`, `SportCourt::setBaseDayRate()`, `RoutineMemberPlan::calculateMemberDiscount()` |
+| 4 | Constructor & Destructor | Constructor membentuk objek domain tervalidasi; destructor dapat merekam lifecycle saat debug diaktifkan | `app/Domain/Courts/SportCourt.php` — `__construct()`, `__destruct()` |
+| 5 | Encapsulation | State objek privat dan diubah lewat setter yang memvalidasi nilai | `app/Domain/Courts/SportCourt.php`, `app/Domain/Membership/RoutineMemberPlan.php` |
+| 6 | Inheritance | Tiga jenis lapangan mewarisi state dan perilaku bersama dari parent | `app/Domain/Courts/FutsalCourt.php`, `app/Domain/Courts/BadmintonCourt.php`, `app/Domain/Courts/PadelCourt.php` |
+| 7 | Polymorphism | Pemanggilan `calculateSessionPrice()` pada tipe `SportCourt` menghasilkan strategi harga berbeda | `FutsalCourt::calculateSessionPrice()`, `BadmintonCourt::calculateSessionPrice()`, `PadelCourt::calculateSessionPrice()` |
+| 8 | Abstraction | `SportCourt` abstrak menetapkan kontrak tipe lapangan, harga, DP minimum, dan kapasitas | `app/Domain/Courts/SportCourt.php` — `abstract class SportCourt` |
+| 9 | Interface | Kontrak harga dinamis dan kalkulasi DP diterapkan pada objek domain | `app/Interfaces/DynamicPricingInterface.php`, `app/Interfaces/DownPaymentCalculableInterface.php`, `SportCourt`, `BookingBill` |
+| 10 | Static, Final, dan Trait | Aturan venue bersifat final dan static; class lapangan memiliki identifier final; trait berbagi formatter dan generator kode | `app/Domain/Support/VenuePricingRules.php`, `SportCourt::getCourtIdentifier()`, `app/Traits/FormatsCurrencyAndTimeTrait.php`, `app/Traits/GeneratesBookingCodeTrait.php` |
+| 11 | Custom Exception | Exception bisnis membawa kode dan context; service/controller menangani konflik, jam invalid, lapangan nonaktif, dan DP kurang | `app/Exceptions/Domain/`, `app/Services/BookingService.php`, `app/Services/PaymentService.php` |
+| 12 | Relasi objek dan database | Enam tabel inti, foreign key, relasi Eloquent, dan konversi Court ke domain object | `database/migrations/`, `app/Models/User.php`, `app/Models/Court.php`, `app/Models/Membership.php`, `app/Models/Booking.php`, `app/Models/Payment.php`; `Court::toDomainObject()` |
+| 13 | MVC dan integrasi Laravel | Auth/RBAC, FormRequest, CRUD, service layer, dashboard, booking, pembayaran, invoice, serta laporan | `routes/web.php`, `app/Http/Controllers/`, `app/Http/Requests/`, `app/Services/`, `resources/views/` |
+| 14 | Testing dan dokumentasi | Unit/feature tests memverifikasi aturan domain dan workflow; panduan teknis serta demo tersedia | `tests/Unit/PboDomainTest.php`, `tests/Feature/BookingWorkflowTest.php`, `tests/Feature/ServiceLayerTest.php`, `README.md`, `DEMO_CHEATSHEET.md` |
 
-   ```bash
-   php artisan serve
-   ```
+## ERD
 
-5. Buka URL yang ditampilkan Artisan, biasanya `http://127.0.0.1:8000`.
+Diagram berikut menunjukkan enam tabel inti. `pricing_rules.court_type` berelasi secara logis dengan `courts.type` (bukan foreign key fisik); satu aturan tarif per tipe lapangan berlaku untuk lapangan-lapangan bertipe tersebut.
 
-## Konfigurasi lokal
+```mermaid
+erDiagram
+    USERS ||--o{ BOOKINGS : creates
+    USERS ||--o{ MEMBERSHIPS : owns
+    USERS ||--o{ PAYMENTS : verifies
+    COURTS ||--o{ BOOKINGS : reserved_for
+    COURTS ||--o{ MEMBERSHIPS : applies_to
+    MEMBERSHIPS ||--o{ BOOKINGS : discounts
+    BOOKINGS ||--o{ PAYMENTS : receives
+    PRICING_RULES ||--o{ COURTS : "court_type (logical)"
 
-Konfigurasi `.env.example` menggunakan SQLite dan menetapkan nama aplikasi `SportVenue Booking`, timezone `Asia/Jakarta`, serta locale `id`. File `.env` bersifat lokal dan tidak boleh dimasukkan ke Git.
+    USERS {
+        bigint id PK
+        string role
+        string email
+    }
+    COURTS {
+        bigint id PK
+        string code UK
+        string type
+        decimal base_day_rate
+        decimal base_night_rate
+    }
+    PRICING_RULES {
+        bigint id PK
+        string court_type UK
+        tinyint night_start_hour
+        decimal weekend_surcharge_percent
+    }
+    MEMBERSHIPS {
+        bigint id PK
+        bigint user_id FK
+        bigint court_id FK
+        string plan_name
+        smallint monthly_quota_hours
+    }
+    BOOKINGS {
+        bigint id PK
+        bigint user_id FK
+        bigint court_id FK
+        bigint membership_id FK
+        string booking_code UK
+        date booking_date
+        string booking_status
+    }
+    PAYMENTS {
+        bigint id PK
+        bigint booking_id FK
+        bigint verified_by FK
+        string payment_type
+        decimal amount
+        string status
+    }
+```
 
-Seeder demo membuat akun `admin@sportvenue.test`, `staff@sportvenue.test`, dan `member1@sportvenue.test` hingga `member3@sportvenue.test`. Password awal seluruh akun demo adalah `password123`; ganti password tersebut sebelum aplikasi digunakan di lingkungan bersama atau produksi.
+## Instalasi
 
-## Struktur domain PBO
+### Persyaratan
 
-- `app/Domain/` — class domain murni.
-- `app/Interfaces/` — kontrak interface.
-- `app/Traits/` — reusable behavior.
-- `app/Exceptions/Domain/` — business exceptions.
-- `app/Services/` — orkestrasi domain dan integrasi Laravel.
+- PHP 8.2 atau lebih baru dengan ekstensi Laravel yang diperlukan.
+- Composer.
+- SQLite (driver PHP `pdo_sqlite` aktif).
 
-Namespace di atas dipetakan melalui konfigurasi PSR-4 Composer.
+### Menjalankan secara lokal
 
-## Aturan harga domain (default)
+Ganti `<USERNAME>` dengan pemilik repository GitHub:
 
-Nilai berikut merupakan asumsi awal karena tarif khusus belum ditetapkan:
+```bash
+git clone https://github.com/<USERNAME>/pbo-laravel-25-sportvenue.git
+cd pbo-laravel-25-sportvenue
+composer install
+```
 
-- Futsal: multiplier lantai vinyl `1.15`, sintetis `1.10`, interlock `1.00`; biaya lampu malam Rp25.000 per jam; surcharge akhir pekan 15%.
-- Badminton: tarif malam mendapat pengurangan 10% dari tarif malam dasar; sesi minimal 3 jam mendapat diskon tambahan 10%.
-- Padel: prime time pukul 18:00–22:00 memakai multiplier `1.25`; lapangan indoor dikenai biaya AC Rp30.000 per jam.
-- Member rutin: Silver diskon 5%/kuota 8 jam, Gold 10%/16 jam, dan Platinum 15%/32 jam per bulan.
+Salin `.env.example` menjadi `.env` (PowerShell: `Copy-Item .env.example .env`). Konfigurasi default memakai SQLite, `APP_NAME="SportVenue Booking"`, zona waktu `Asia/Jakarta`, dan locale `id`.
 
-Nilai tersebut terpusat di class domain atau dapat disesuaikan melalui constructor/setter terkait. `BookingBill` menghitung DP minimum berdasarkan jenis lapangan dan tidak mengubah kuota; `BookingService` mengonsumsi kuota saat booking dibuat dan mengembalikannya ketika booking dibatalkan.
+Pastikan file database `database/database.sqlite` tersedia jika belum ada (PowerShell: `New-Item -ItemType File database\database.sqlite`). Kemudian jalankan:
 
-## Kontrak dan exception domain
+```bash
+php artisan key:generate
+php artisan migrate --seed
+php artisan storage:link
+php artisan serve
+```
 
-- `DynamicPricingInterface` digunakan oleh `SportCourt`; rincian harga memisahkan jam/biaya siang dan malam.
-- `DownPaymentCalculableInterface` digunakan oleh `BookingBill`; pembayaran di bawah DP minimum menghasilkan domain exception.
-- `VenuePricingRules` memusatkan jam operasional, awal tarif malam, jam prime time, dan klasifikasi weekend.
-- Exception bisnis menggunakan `SportVenueException` beserta error code dan context terstruktur.
-- Trait format rupiah/jam digunakan di ringkasan invoice dan jadwal; trait kode booking menghasilkan referensi `SV-{jenis}-{tanggal}-{suffix}`.
+Buka `http://127.0.0.1:8000`. Tailwind dimuat dari CDN, sehingga instalasi Node.js tidak diperlukan untuk menjalankan UI. Untuk mengulang database demo dari awal, jalankan `php artisan migrate:fresh --seed`.
 
-## Service layer
+### Akun demo
 
-- `BookingService` memeriksa bentrok terhadap booking `pending`/`confirmed`, menghitung harga lewat domain, menyimpan booking secara transaksional, dan mengonsumsi kuota membership. Grid jadwal mengembalikan slot per jam pukul 06:00–23:00.
-- `PaymentService` menerima `dp`, `settlement`, atau `full`; bukti unggahan opsional disimpan pada disk `public` di `payment-proofs/`. Pembayaran tetap `pending` sampai diverifikasi admin/staff aktif. Pelunasan harus tepat sama dengan sisa tagihan.
-- `ReportService::getDashboardMetrics($startDate, $endDate, $courtType)` menghitung pendapatan dari pembayaran berstatus `verified` dengan tanggal `paid_at` dalam rentang laporan. Okupansi memakai booking `pending`, `confirmed`, dan `completed` pada lapangan aktif; kapasitas siang 06:00–17:00 dan malam 17:00–23:00. Membership aktif dihitung pada tanggal akhir rentang, sedangkan daftar booking hari ini mengikuti tanggal lokal aplikasi.
-- Service meneruskan `SportVenueException` dan turunannya agar controller dapat mengubahnya menjadi flash error tanpa menelan kegagalan domain.
+Semua akun demo menggunakan password **`password123`**.
 
-## Pengujian
+| Role | Email |
+|---|---|
+| Admin | `admin@sportvenue.test` |
+| Staff | `staff@sportvenue.test` |
+| Member | `member1@sportvenue.test` |
+| Member | `member2@sportvenue.test` |
+| Member | `member3@sportvenue.test` |
+
+Jangan gunakan kredensial demo ini di lingkungan produksi.
+
+## Testing
+
+Jalankan semua unit dan feature tests:
 
 ```bash
 php artisan test
 ```
 
-## Antarmuka dan akun demo
+Test menggunakan SQLite in-memory sesuai konfigurasi `phpunit.xml`, termasuk pengujian domain OOP, konflik jadwal, pembatasan role, pembayaran, dan verifikasi.
 
-- Admin/staff dapat mengelola lapangan, status reservasi, paket member, pembayaran, dan laporan; member hanya dapat mengakses reservasi, paket, pembayaran, serta invoice miliknya.
-- Akun demo dari `php artisan db:seed --class=SportVenueDemoSeeder`: `admin@sportvenue.test`, `staff@sportvenue.test`, dan `member1@sportvenue.test` hingga `member3@sportvenue.test`; kata sandi awal `password123`.
-- Unggahan bukti pembayaran dan foto lapangan memakai disk `public`; jalankan `php artisan storage:link` agar berkas dapat dilihat dari browser.
-- Login/register, halaman CRUD, simulasi tarif JSON, verifikasi DP/pelunasan, invoice cetak, dan ekspor laporan CSV dilindungi autentikasi serta role sesuai kebutuhannya.
-- Gunakan `php artisan route:list -v` untuk meninjau middleware tiap route. Verifikasi lintas role dan alur booking hingga invoice dijalankan oleh `php artisan test`.
+## Screenshot Aplikasi
+
+Tambahkan screenshot halaman utama, dashboard, matriks jadwal, kalkulator tarif, dan invoice pada bagian ini sebelum publikasi.
+
+## Video Demo YouTube
+
+Tautan video demo 15–20 menit: **[isi URL video YouTube di sini]**.
+
+Panduan urutan presentasi dan skenario Live Challenge tersedia di [DEMO_CHEATSHEET.md](./DEMO_CHEATSHEET.md).

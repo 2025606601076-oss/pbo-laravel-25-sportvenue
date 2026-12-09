@@ -13,7 +13,7 @@ use Database\Seeders\SportVenueDemoSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
-final class MvcWorkflowTest extends TestCase
+final class BookingWorkflowTest extends TestCase
 {
     use RefreshDatabase;
 
@@ -154,8 +154,28 @@ final class MvcWorkflowTest extends TestCase
         $booking = Booking::where('user_id', $member->id)
             ->whereDate('booking_date', '2026-12-20')
             ->firstOrFail();
+        $this->post(route('bookings.store'), [
+            'court_id' => $court->id,
+            'booking_date' => '2026-12-20',
+            'start_hour' => 10,
+            'duration_hours' => 2,
+        ])->assertRedirect()->assertSessionHasErrors('booking');
+        self::assertSame(
+            1,
+            Booking::where('user_id', $member->id)
+                ->whereDate('booking_date', '2026-12-20')
+                ->count(),
+        );
+
         $this->get(route('bookings.show', $booking))->assertOk()->assertSee($booking->booking_code);
         $this->get(route('payments.create', $booking))->assertOk()->assertSee('Minimal DP');
+
+        $this->post(route('payments.store', $booking), [
+            'payment_type' => 'dp',
+            'payment_method' => 'qris',
+            'amount' => (float) $booking->min_dp_amount - 1,
+        ])->assertRedirect()->assertSessionHasErrors('payment');
+        self::assertSame(0, Payment::where('booking_id', $booking->id)->count());
 
         $this->post(route('payments.store', $booking), [
             'payment_type' => 'dp',
