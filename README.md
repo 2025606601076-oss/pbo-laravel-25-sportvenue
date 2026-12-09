@@ -69,8 +69,15 @@ Nilai tersebut terpusat di class domain atau dapat disesuaikan melalui construct
 - Exception bisnis menggunakan `SportVenueException` beserta error code dan context terstruktur.
 - Trait format rupiah/jam digunakan di ringkasan invoice dan jadwal; trait kode booking menghasilkan referensi `SV-{jenis}-{tanggal}-{suffix}`.
 
-## Pengujian domain
+## Service layer
+
+- `BookingService` memeriksa bentrok terhadap booking `pending`/`confirmed`, menghitung harga lewat domain, menyimpan booking secara transaksional, dan mengonsumsi kuota membership. Grid jadwal mengembalikan slot per jam pukul 06:00–23:00.
+- `PaymentService` menerima `dp`, `settlement`, atau `full`; bukti unggahan opsional disimpan pada disk `public` di `payment-proofs/`. Pembayaran tetap `pending` sampai diverifikasi admin/staff aktif. Pelunasan harus tepat sama dengan sisa tagihan.
+- `ReportService::getDashboardMetrics($startDate, $endDate, $courtType)` menghitung pendapatan dari pembayaran berstatus `verified` dengan tanggal `paid_at` dalam rentang laporan. Okupansi memakai booking `pending`, `confirmed`, dan `completed` pada lapangan aktif; kapasitas siang 06:00–17:00 dan malam 17:00–23:00. Membership aktif dihitung pada tanggal akhir rentang, sedangkan daftar booking hari ini mengikuti tanggal lokal aplikasi.
+- Service meneruskan `SportVenueException` dan turunannya agar controller dapat mengubahnya menjadi flash error tanpa menelan kegagalan domain.
+
+## Pengujian
 
 ```bash
-php artisan test --testsuite=Unit --filter=CourtDomainTest
+php artisan test
 ```
